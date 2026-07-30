@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Morseovka – Výcvik dekódování</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Inter:wght@300;400;600&display=swap');
+
+  :root {
+    --bg:      #0d1117;
+    --surface: #161b22;
+    --border:  #30363d;
+    --dot:     #58a6ff;
+    --dash:    #f78166;
+    --text:    #e6edf3;
+    --muted:   #8b949e;
+    --success: #3fb950;
+    --error:   #f85149;
+    --gap:     #21262d;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    font-size: 15px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px 12px 40px;
+  }
+
+  header { text-align: center; margin-bottom: 18px; }
+  header h1 {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: clamp(1.1rem, 4vw, 1.6rem);
+    letter-spacing: 0.12em;
+    color: var(--dot);
+  }
+  header p { color: var(--muted); font-size: 0.78rem; margin-top: 4px; }
+
+  .stats {
+    display: flex; gap: 14px; margin-bottom: 14px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.75rem; color: var(--muted);
+  }
+  .stats span { color: var(--text); font-size: 0.9rem; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 14px;
+    width: 100%; max-width: 520px;
+    display: flex; flex-direction: column;
+    align-items: center; gap: 14px;
+  }
+
+  /* morse tiles: wrap on mobile */
+  .morse-display {
+    width: 100%;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    justify-content: center;
+    align-items: flex-end;
+    padding: 2px 0;
+  }
+
+  .morse-letter {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+  }
+
+  /* text-based morse symbols */
+  .morse-code {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: clamp(1rem, 3.5vw, 1.25rem);
+    letter-spacing: 0.05em;
+    line-height: 1;
+  }
+  .s-dot  { color: var(--dot); }
+  .s-dash { color: var(--dash); }
+
+  .morse-letter-sep {
+    width: 100%; height: 1px;
+    background: var(--border);
+  }
+
+  /* hint */
+  .hint-row {
+    display: flex; gap: 5px; flex-wrap: wrap;
+    justify-content: center; min-height: 20px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 1rem; letter-spacing: 0.08em;
+  }
+  .hint-char  { color: var(--success); animation: fadeIn 0.2s ease; }
+  .hint-blank { color: var(--border); }
+  @keyframes fadeIn { from { opacity:0; transform:translateY(-3px); } to { opacity:1; } }
+
+  /* input */
+  .input-row { display: flex; gap: 8px; width: 100%; }
+  #answer {
+    flex: 1; min-width: 0;
+    background: var(--gap);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 1rem; padding: 9px 12px;
+    outline: none; letter-spacing: 0.1em;
+    text-transform: uppercase;
+    transition: border-color 0.15s;
+  }
+  #answer:focus   { border-color: var(--dot); }
+  #answer.correct { border-color: var(--success); }
+  #answer.wrong   { border-color: var(--error); animation: shake 0.3s ease; }
+  @keyframes shake {
+    0%,100% { transform:translateX(0); }
+    25%     { transform:translateX(-5px); }
+    75%     { transform:translateX(5px); }
+  }
+
+  button {
+    background: var(--dot); color: #0d1117;
+    border: none; border-radius: 8px;
+    padding: 9px 14px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.85rem; cursor: pointer;
+    font-weight: 700; letter-spacing: 0.06em;
+    transition: opacity 0.15s, transform 0.1s;
+    white-space: nowrap;
+  }
+  button:hover  { opacity: 0.85; }
+  button:active { transform: scale(0.97); }
+
+  .feedback {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.85rem; min-height: 18px;
+    letter-spacing: 0.06em;
+  }
+  .feedback.ok  { color: var(--success); }
+  .feedback.err { color: var(--error); }
+
+  .actions { display: flex; gap: 7px; flex-wrap: wrap; justify-content: center; }
+  .btn-ghost {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted); font-size: 0.73rem; padding: 6px 11px;
+  }
+  .btn-ghost:hover { color: var(--text); border-color: var(--muted); opacity: 1; }
+  .btn-beep { border-color: var(--dot); color: var(--dot); font-size: 0.82rem; padding: 7px 16px; }
+  .btn-beep:hover { background: color-mix(in srgb, var(--dot) 12%, transparent); }
+  .btn-beep.playing { background: color-mix(in srgb, var(--dot) 18%, transparent); }
+
+  /* controls bar */
+  .controls {
+    width: 100%; max-width: 520px;
+    display: flex; flex-wrap: wrap; gap: 10px 20px;
+    align-items: center; margin-bottom: 4px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.75rem; color: var(--muted);
+  }
+  .ctrl-group { display: flex; align-items: center; gap: 8px; }
+  .ctrl-group label { white-space: nowrap; }
+
+  /* toggle switch */
+  .toggle { position: relative; display: inline-block; width: 36px; height: 20px; }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-slider {
+    position: absolute; inset: 0; cursor: pointer;
+    background: var(--border); border-radius: 20px;
+    transition: background 0.2s;
+  }
+  .toggle-slider::before {
+    content: ""; position: absolute;
+    width: 14px; height: 14px; border-radius: 50%;
+    background: var(--muted); left: 3px; top: 3px;
+    transition: transform 0.2s, background 0.2s;
+  }
+  .toggle input:checked + .toggle-slider { background: color-mix(in srgb, var(--dot) 35%, var(--border)); }
+  .toggle input:checked + .toggle-slider::before { transform: translateX(16px); background: var(--dot); }
+
+  /* speed slider */
+  input[type=range] {
+    -webkit-appearance: none; appearance: none;
+    width: 110px; height: 4px;
+    background: var(--border); border-radius: 2px; cursor: pointer; outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 14px; height: 14px;
+    border-radius: 50%; background: var(--dot); cursor: pointer;
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 14px; height: 14px; border: none;
+    border-radius: 50%; background: var(--dot); cursor: pointer;
+  }
+  #speed-label { color: var(--text); min-width: 28px; text-align: right; }
+
+  /* hidden morse */
+  .morse-display.hidden-morse .morse-letter { opacity: 0; pointer-events: none; }
+
+  /* progress */
+  .progress-wrap { width: 100%; max-width: 520px; margin-top: 12px; }
+  .progress-label {
+    font-size: 0.7rem; color: var(--muted);
+    font-family: 'Share Tech Mono', monospace;
+    margin-bottom: 4px; letter-spacing: 0.05em;
+  }
+  .progress-bar { height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--dot), var(--dash));
+    transition: width 0.4s ease; border-radius: 2px;
+  }
+
+  /* cheatsheet */
+  details {
+    width: 100%; max-width: 520px; margin-top: 14px;
+    border: 1px solid var(--border); border-radius: 10px;
+    background: var(--surface); overflow: hidden;
+  }
+  details summary {
+    cursor: pointer; padding: 9px 14px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.76rem; color: var(--muted);
+    letter-spacing: 0.06em; user-select: none; list-style: none;
+  }
+  details summary::-webkit-details-marker { display: none; }
+  details summary::before { content: '\25B6  '; font-size: 0.55rem; }
+  details[open] summary::before { content: '\25BC  '; }
+  .cheatsheet {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+    gap: 4px; padding: 5px 14px 12px;
+  }
+  .cs-item { display: flex; align-items: center; gap: 6px; font-family: 'Share Tech Mono', monospace; font-size: 0.72rem; }
+  .cs-letter { color: var(--text); font-size: 0.88rem; min-width: 13px; }
+  .cs-code   { color: var(--muted); }
+
+  /* session end */
+  #session-end {
+    display: none; flex-direction: column; align-items: center; gap: 12px;
+    padding: 26px 18px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 12px;
+    width: 100%; max-width: 520px; text-align: center;
+  }
+  #session-end h2 {
+    font-family: 'Share Tech Mono', monospace; color: var(--dot);
+    font-size: 1.15rem; letter-spacing: 0.1em;
+  }
+  #session-end .big-score {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 2.6rem; color: var(--success); line-height: 1;
+  }
+  #session-end p { color: var(--muted); font-size: 0.83rem; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>&#8722; &#183;&#8722; &#183;&#8722; &nbsp; MORSEOVKA</h1>
+  <p>Dekóduj zobrazená slova &nbsp;·&nbsp; píš bez diakritiky</p>
+</header>
+
+<div class="stats">
+  Skóre:&nbsp;<span id="stat-score">0</span> &nbsp;|&nbsp;
+  ✓&nbsp;<span id="stat-correct">0</span> &nbsp;|&nbsp;
+  ✗&nbsp;<span id="stat-wrong">0</span>
+</div>
+
+<div class="controls">
+  <div class="ctrl-group">
+    <label for="toggle-morse">Zobrazit &#183;&#8211;</label>
+    <label class="toggle">
+      <input type="checkbox" id="toggle-morse" checked>
+      <span class="toggle-slider"></span>
+    </label>
+  </div>
+  <div class="ctrl-group">
+    <label for="speed-range">Rychlost:</label>
+    <input type="range" id="speed-range" min="1" max="5" step="1" value="2">
+    <span id="speed-label">2</span>
+  </div>
+</div>
+
+<div class="card" id="quiz-card">
+  <div class="morse-display" id="morse-display"></div>
+  <button class="btn-ghost btn-beep" id="btn-beep" title="Přehrát zvuk">&#128266; Pípnout</button>
+  <div class="hint-row" id="hint-row"></div>
+  <div class="input-row">
+    <input type="text" id="answer" placeholder="Napiš slovo…"
+           autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+    <button id="btn-check">OK</button>
+  </div>
+  <div class="feedback" id="feedback"></div>
+  <div class="actions">
+    <button class="btn-ghost" id="btn-hint">Nápověda (−5 b)</button>
+    <button class="btn-ghost" id="btn-skip">Přeskočit</button>
+    <button class="btn-ghost" id="btn-next" style="display:none">Další →</button>
+  </div>
+</div>
+
+<div id="session-end">
+  <h2>RELACE DOKONČENA</h2>
+  <div class="big-score" id="end-score">0</div>
+  <p id="end-detail"></p>
+  <button id="btn-restart">Zkusit znovu</button>
+</div>
+
+<div class="progress-wrap">
+  <div class="progress-label" id="progress-label">0 / 26 slov</div>
+  <div class="progress-bar"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
+</div>
+
+<details>
+  <summary>Tahák – abeceda v morseovce</summary>
+  <div class="cheatsheet" id="cheatsheet"></div>
+</details>
+
+<script>
+const MORSE = {
+  A:".-", B:"-...", C:"-.-.", D:"-..", E:".", F:"..-.",
+  G:"--.", H:"....", I:"..", J:".---", K:"-.-", L:".-..",
+  M:"--", N:"-.", O:"---", P:".--.", Q:"--.-", R:".-.",
+  S:"...", T:"-", U:"..-", V:"...-", W:".--", X:"-..-",
+  Y:"-.--", Z:"--.."
+};
+
+// 26 slov, každé písmeno A-Z pokryto alespoň jednou
+const ALL_WORDS = [
+  "BAZA","CEDR","FILM","GANG","HOST","INKA","JANA","KREV",
+  "LUNA","MLOK","NORA","OPAK","PLUK","QUIZ","RUKA","SENO",
+  "TANK","ULNA","VLEK","WATT","XRAY","YOGA","ZIMA","BROD",
+  "DRAK","FEST",
+  // rozšířený slovník
+  "BATMAN","BREH","BRIDGE","CARBON","CASTLE","DETOUR","DRAGON",
+  "EXPORT","EXTERN","FALCON","FIRMA","FLIGHT","FOREST","FROZEN",
+  "GALAXY","GRAVEL","HORA","HUNTER","IMPORT","JUNGLE","JUNKET",
+  "KABELY","KERNEL","KMEN","KNIHA","LEMON","MAGNET","MARKET",
+  "MESTO","MOST","MOTIVE","MOTOR","MRAK","NEBE","NEBULA","NETHER",
+  "OHEN","OKNO","ORIGIN","OXYGEN","PATENT","PLANET","PLOT","POLE",
+  "PORTAL","QUARTZ","RANDOM","REKA","ROCKET","SENSOR","SIGNAL",
+  "SILVER","SKLA","SPRING","STAPLE","STORMY","STROM","SUMMER",
+  "TIMBER","TURBO","VECTOR","VIKING","VLAK","VODA","VRBA",
+  "WALNUT","WINTER","WONDER","XENON","YANKEE","YELLOW","ZEBRA",
+  "ZEME","ZEPHYR"
+];
+// Každá relace náhodně vybere SESSION_SIZE slov z celého poolu
+const SESSION_SIZE = 26;
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length-1; i > 0; i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [a[i],a[j]] = [a[j],a[i]];
+  }
+  return a;
+}
+
+function renderMorse(word) {
+  const el = document.getElementById("morse-display");
+  el.innerHTML = "";
+  word.toUpperCase().split("").forEach(ch => {
+    const code = MORSE[ch];
+    if (!code) return;
+    const tile = document.createElement("div");
+    tile.className = "morse-letter";
+    const codeEl = document.createElement("div");
+    codeEl.className = "morse-code";
+    code.split("").forEach(s => {
+      const sp = document.createElement("span");
+      sp.className = s === "." ? "s-dot" : "s-dash";
+      sp.textContent = s === "." ? "·" : "–";
+      codeEl.appendChild(sp);
+    });
+    const sep = document.createElement("div");
+    sep.className = "morse-letter-sep";
+    tile.appendChild(codeEl);
+    tile.appendChild(sep);
+    el.appendChild(tile);
+  });
+}
+
+function renderHint(word, level) {
+  const el = document.getElementById("hint-row");
+  el.innerHTML = "";
+  word.toUpperCase().split("").forEach((ch, i) => {
+    const span = document.createElement("span");
+    span.className = i < level ? "hint-char" : "hint-blank";
+    span.textContent = i < level ? ch : "_";
+    el.appendChild(span);
+  });
+}
+
+let pool, idx, score, correct, wrong, hintLevel, answered;
+
+function init() {
+  pool = shuffle(ALL_WORDS).slice(0, SESSION_SIZE);
+  idx=0; score=0; correct=0; wrong=0;
+  document.getElementById("session-end").style.display = "none";
+  document.getElementById("quiz-card").style.display = "flex";
+  updateStats(); loadWord();
+}
+
+function loadWord() {
+  hintLevel=0; answered=false;
+  const word = pool[idx];
+  renderMorse(word); renderHint(word, 0);
+  const inp = document.getElementById("answer");
+  inp.value=""; inp.className=""; inp.disabled=false; inp.focus();
+  document.getElementById("feedback").textContent="";
+  document.getElementById("feedback").className="feedback";
+  document.getElementById("btn-next").style.display="none";
+  document.getElementById("btn-hint").style.display="";
+  document.getElementById("btn-skip").style.display="";
+  updateProgress();
+}
+
+function check() {
+  if (answered) { nextWord(); return; }
+  const word = pool[idx].toUpperCase();
+  const inp = document.getElementById("answer");
+  const val = inp.value.trim().toUpperCase().replace(/[^A-Z]/g,"");
+  const fb  = document.getElementById("feedback");
+  if (!val) return;
+  if (val === word) {
+    const pts = Math.max(10 - hintLevel*5, 1);
+    score+=pts; correct++;
+    inp.className="correct";
+    fb.textContent="✓ SPRÁVNĚ  +"+pts+" bodů";
+    fb.className="feedback ok";
+    answered=true;
+    document.getElementById("btn-next").style.display="";
+    document.getElementById("btn-hint").style.display="none";
+    document.getElementById("btn-skip").style.display="none";
+    inp.disabled=true; renderHint(word, word.length);
+  } else {
+    wrong++; score=Math.max(0,score-2);
+    inp.className="wrong";
+    fb.textContent="✗ Zkus to znovu"; fb.className="feedback err";
+    setTimeout(()=>{ inp.className=""; inp.value=""; },400);
+  }
+  updateStats();
+}
+
+function nextWord() {
+  idx++;
+  if (idx >= pool.length) endSession(); else loadWord();
+}
+
+function hint() {
+  if (answered) return;
+  const word = pool[idx].toUpperCase();
+  hintLevel = Math.min(hintLevel+1, word.length);
+  score = Math.max(0,score-5);
+  renderHint(word, hintLevel); updateStats();
+  const fb = document.getElementById("feedback");
+  fb.textContent="Nápověda: "+hintLevel+"/"+word.length+" písmen";
+  fb.className="feedback";
+}
+
+function skip() {
+  if (answered) return;
+  const word = pool[idx].toUpperCase();
+  const fb = document.getElementById("feedback");
+  fb.textContent="Odpověď: "+word; fb.className="feedback err";
+  wrong++; score=Math.max(0,score-5);
+  renderHint(word,word.length); answered=true;
+  document.getElementById("answer").disabled=true;
+  document.getElementById("btn-next").style.display="";
+  document.getElementById("btn-hint").style.display="none";
+  document.getElementById("btn-skip").style.display="none";
+  updateStats();
+}
+
+function endSession() {
+  document.getElementById("quiz-card").style.display="none";
+  document.getElementById("session-end").style.display="flex";
+  document.getElementById("end-score").textContent=score;
+  const pct=Math.round(correct/pool.length*100);
+  document.getElementById("end-detail").textContent=
+    correct+" správně z "+pool.length+" slov · "+pct+"% úspěšnost";
+  updateProgress();
+}
+
+function updateStats() {
+  document.getElementById("stat-score").textContent=score;
+  document.getElementById("stat-correct").textContent=correct;
+  document.getElementById("stat-wrong").textContent=wrong;
+}
+
+function updateProgress() {
+  const total=pool.length, done=Math.min(idx,total);
+  document.getElementById("progress-label").textContent=done+" / "+total+" slov";
+  document.getElementById("progress-fill").style.width=(done/total*100)+"%";
+}
+
+function buildCheatsheet() {
+  const el = document.getElementById("cheatsheet");
+  Object.entries(MORSE).forEach(([l,code]) => {
+    const div = document.createElement("div");
+    div.className="cs-item";
+    const rendered = code.split("").map(s=>s==="."?"·":"–").join("");
+    div.innerHTML='<span class="cs-letter">'+l+'</span><span class="cs-code">'+rendered+'</span>';
+    el.appendChild(div);
+  });
+}
+
+document.getElementById("btn-check").addEventListener("click",check);
+document.getElementById("btn-hint").addEventListener("click",hint);
+document.getElementById("btn-skip").addEventListener("click",skip);
+document.getElementById("btn-next").addEventListener("click",nextWord);
+document.getElementById("btn-restart").addEventListener("click",init);
+document.getElementById("answer").addEventListener("keydown",e=>{ if(e.key==="Enter") check(); });
+
+// ── Web Audio Morse beeper ────────────────────────────────────────────────
+let audioCtx = null;
+
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
+function beepMorse(word) {
+  const ctx = getAudioCtx();
+  if (ctx.state === 'suspended') ctx.resume();
+
+  const freq = 680;   // Hz
+  // speed 1=slow(0.18s) .. 5=fast(0.05s)
+  const speedVal = parseInt(document.getElementById('speed-range').value) || 2;
+  const unit = [0.18, 0.12, 0.08, 0.065, 0.05][speedVal - 1];
+  const dotDur  = unit;
+  const dashDur = unit * 3;
+  const symGap  = unit;       // gap between symbols within a letter
+  const letGap  = unit * 3;   // gap between letters
+
+  let t = ctx.currentTime + 0.05;
+
+  word.toUpperCase().split('').forEach((ch, ci) => {
+    const code = {
+      A:'.-',B:'-...',C:'-.-.',D:'-..',E:'.',F:'..-.',
+      G:'--.',H:'....',I:'..',J:'.---',K:'-.-',L:'.-..',
+      M:'--',N:'-.',O:'---',P:'.--.',Q:'--.-',R:'.-.',
+      S:'...',T:'-',U:'..-',V:'...-',W:'.--',X:'-..-',
+      Y:'-.--',Z:'--..'
+    }[ch];
+    if (!code) return;
+
+    code.split('').forEach((s, si) => {
+      const dur = s === '.' ? dotDur : dashDur;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.frequency.value = freq;
+      osc.type = 'sine';
+
+      // Slight envelope to avoid clicks
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(0.4, t + 0.005);
+      gain.gain.setValueAtTime(0.4, t + dur - 0.005);
+      gain.gain.linearRampToValueAtTime(0, t + dur);
+
+      osc.start(t);
+      osc.stop(t + dur);
+      t += dur;
+
+      if (si < code.length - 1) t += symGap;
+    });
+
+    if (ci < word.length - 1) t += letGap;
+  });
+
+  // Visual feedback: flash button
+  const btn = document.getElementById('btn-beep');
+  btn.classList.add('playing');
+  const totalMs = (t - ctx.currentTime) * 1000 + 100;
+  setTimeout(() => btn.classList.remove('playing'), totalMs);
+}
+
+document.getElementById('btn-beep').addEventListener('click', () => {
+  if (pool && pool[idx]) beepMorse(pool[idx]);
+});
+
+// Toggle visual morse visibility
+document.getElementById('toggle-morse').addEventListener('change', function() {
+  const disp = document.getElementById('morse-display');
+  disp.classList.toggle('hidden-morse', !this.checked);
+  // Auto-play when hiding so user hears it immediately
+  if (!this.checked && pool && pool[idx]) beepMorse(pool[idx]);
+});
+
+// Speed label display
+document.getElementById('speed-range').addEventListener('input', function() {
+  document.getElementById('speed-label').textContent = this.value;
+});
+
+buildCheatsheet();
+init();
+</script>
+</body>
+</html>
